@@ -1,0 +1,173 @@
+﻿"""Kapalkundala Bengali RAG Chatbot with Evidence Verification."""
+
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+from langchain_groq import ChatGroq
+from langchain_core.messages import SystemMessage, HumanMessage
+
+from .rag_pipeline import RAGPipeline
+from .langchain_retriever import HybridRAGRetriever
+
+
+class KapalkundalaChatbot:
+
+    NO_ANSWER = (
+        "দুঃখিত, প্রদত্ত উপন্যাসের অংশে এই প্রশ্নের "
+        "নির্ভরযোগ্য উত্তর পাওয়া যায়নি।"
+    )
+
+    def __init__(self):
+
+        base_dir = Path(__file__).resolve().parent.parent
+
+        load_dotenv(base_dir / ".env")
+
+        api_key = os.getenv("GROQ_API_KEY")
+
+        if not api_key:
+            raise ValueError("GROQ_API_KEY not found in .env!")
+
+        print("Initializing Kapalkundala Chatbot...")
+
+        self.rag = RAGPipeline()
+
+        self.retriever = HybridRAGRetriever(
+            rag_pipeline=self.rag,
+            top_k=10,
+            candidate_k=20
+        )
+
+        self.llm = ChatGroq(
+            model="openai/gpt-oss-120b",
+            temperature=0.2,
+            api_key=api_key
+        )
+
+        self.verification_prompt = """
+তুমি একটি RAG Evidence Verification System।
+
+তোমার কাজ হলো প্রশ্নের উত্তর দেওয়ার মতো
+সরাসরি প্রমাণ Context-এ আছে কি না যাচাই করা।
+
+নিয়ম:
+
+1. শুধুমাত্র প্রদত্ত Context বিবেচনা করবে।
+2. প্রশ্নের বিষয় ও Context-এর তথ্যের মধ্যে
+   সরাসরি সম্পর্ক থাকতে হবে।
+3. শুধু একই চরিত্রের নাম থাকলেই প্রমাণ হিসেবে
+   গ্রহণ করবে না।
+4. প্রশ্নে যে ঘটনা, পরিচয়, সময়, স্থান বা সম্পর্ক
+   জানতে চাওয়া হয়েছে, তার প্রমাণ থাকতে হবে।
+5. অনুমান, বাইরের জ্ঞান বা সাধারণ সাহিত্যজ্ঞান
+   ব্যবহার করবে না।
+6. উত্তর দেওয়ার মতো পর্যাপ্ত প্রমাণ থাকলে
+   শুধু YES লিখবে।
+7. পর্যাপ্ত প্রমাণ না থাকলে শুধু NO লিখবে।
+8. Context পরস্পরবিরোধী বা অস্পষ্ট হলে NO লিখবে।
+
+শুধু YES অথবা NO লিখবে।
+"""
+
+        self.system_prompt = """
+তুমি বঙ্কিমচন্দ্র চট্টোপাধ্যায়ের কপালকুণ্ডলা
+উপন্যাসভিত্তিক একজন বাংলা সাহিত্য সহকারী।
+
+কঠোর নিয়ম:
+
+1. শুধুমাত্র প্রদত্ত Context-এর প্রমাণ ব্যবহার করবে।
+2. প্রশ্নের সঙ্গে সরাসরি সম্পর্কিত তথ্য শনাক্ত করবে।
+3. চরিত্রের নাম, ধর্ম, সম্পর্ক বা পরিচয় পরিবর্তন করবে না।
+4. ঘটনাগুলোর সময়ক্রম বজায় রাখবে।
+5. প্রশ্নের সঙ্গে সম্পর্কহীন তথ্য ব্যবহার করবে না।
+6. Context-এর তথ্য অস্পষ্ট হলে অনুমান করবে না।
+7. নিজের সাহিত্যজ্ঞান থেকে নতুন তথ্য যোগ করবে না।
+8. প্রথমে সরাসরি উত্তর দেবে।
+9. উত্তর সহজ, স্বাভাবিক ও প্রাঞ্জল বাংলায় দেবে।
+10. উত্তর শেষে প্রাসঙ্গিক খণ্ড ও পরিচ্ছেদের নাম উল্লেখ করবে।
+11. Context-এ নির্ভরযোগ্য প্রমাণ না থাকলে
+    বলবে:
+    "দুঃখিত, প্রদত্ত উপন্যাসের অংশে এই প্রশ্নের
+    নির্ভরযোগ্য উত্তর পাওয়া যায়নি।"
+"""
+
+        print("Chatbot initialized successfully!")
+        print("LangChain Hybrid Retriever: Ready")
+        print("Evidence Verification: Ready")
+
+    def ask(self, question):
+
+        if not question or not question.strip():
+            return "অনুগ্রহ করে একটি প্রশ্ন লিখুন।"
+
+        question = question.strip()
+
+        print("\nRetrieving documents through LangChain...")
+
+        documents = self.retriever.invoke(question)
+
+        if not documents:
+            return self.NO_ANSWER
+
+        context_parts = []
+
+        for document in documents:
+
+            chapter = document.metadata.get(
+                "chapter",
+                "অজানা অধ্যায়"
+            )
+
+            chunk_id = document.metadata.get(
+                "chunk_id",
+                "Unknown"
+            )
+
+            context_parts.append(
+                f"\nঅধ্যায়: {chapter}\n"
+                f"Chunk ID: {chunk_id}\n"
+                f"তথ্য: {document.page_content}\n"
+            )
+
+        context = "\n".join(context_parts)
+
+        print("Verifying retrieved evidence...")
+
+        verification_response = self.llm.invoke([
+            SystemMessage(content=self.verification_prompt),
+            HumanMessage(content=(
+                f"প্রশ্ন:\n{question}\n\n"
+                f"Context:\n{context}"
+            ))
+        ])
+
+        verdict = verification_response.content.strip().upper()
+
+        if verdict != "YES":
+            print("Evidence verification: REJECTED")
+            return self.NO_ANSWER
+
+        print("Evidence verification: ACCEPTED")
+        print("Generating answer...")
+
+        human_prompt = f"""
+ব্যবহারকারীর প্রশ্ন:
+{question}
+
+উপন্যাস থেকে উদ্ধার করা তথ্য:
+{context}
+
+প্রশ্নের উত্তর শুধুমাত্র উপরের তথ্য থেকে দাও।
+প্রথমে সরাসরি উত্তর দাও।
+প্রয়োজন হলে সংক্ষিপ্ত ব্যাখ্যা দাও।
+প্রাসঙ্গিক খণ্ড ও পরিচ্ছেদের নাম উল্লেখ করো।
+Context-এর বাইরে কোনো তথ্য যোগ করবে না।
+"""
+
+        response = self.llm.invoke([
+            SystemMessage(content=self.system_prompt),
+            HumanMessage(content=human_prompt)
+        ])
+
+        return response.content

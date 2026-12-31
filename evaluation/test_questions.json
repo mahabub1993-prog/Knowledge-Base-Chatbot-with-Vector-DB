@@ -1,0 +1,52 @@
+﻿[
+    {
+        "id": "Q01",
+        "question": "কপালকুণ্ডলা উপন্যাসের প্রধান চরিত্র কারা?",
+        "category": "Character Retrieval"
+    },
+    {
+        "id": "Q02",
+        "question": "কপালকুণ্ডলা কে ছিলেন?",
+        "category": "Character Understanding"
+    },
+    {
+        "id": "Q03",
+        "question": "নবকুমারের সঙ্গে কপালকুণ্ডলার প্রথম পরিচয় কীভাবে হয়েছিল?",
+        "category": "Event Retrieval"
+    },
+    {
+        "id": "Q04",
+        "question": "কপালকুণ্ডলার অতীত জীবন সম্পর্কে কী জানা যায়?",
+        "category": "Context Understanding"
+    },
+    {
+        "id": "Q05",
+        "question": "কাপালিকের ভূমিকা কী ছিল?",
+        "category": "Character and Role"
+    },
+    {
+        "id": "Q06",
+        "question": "নবকুমার ও কপালকুণ্ডলার সম্পর্ক কীভাবে গড়ে ওঠে?",
+        "category": "Relationship"
+    },
+    {
+        "id": "Q07",
+        "question": "মতিবিবি কে ছিলেন?",
+        "category": "Character Retrieval"
+    },
+    {
+        "id": "Q08",
+        "question": "লুৎফ-উন্নিসার পরিচয় কী?",
+        "category": "Identity Understanding"
+    },
+    {
+        "id": "Q09",
+        "question": "নবকুমারের জীবনে কী কী গুরুত্বপূর্ণ ঘটনা ঘটে?",
+        "category": "Event Understanding"
+    },
+    {
+        "id": "Q10",
+        "question": "কপালকুণ্ডলা উপন্যাসের শেষ পরিণতি কী?",
+        "category": "Ending Retrieval"
+    }
+]
