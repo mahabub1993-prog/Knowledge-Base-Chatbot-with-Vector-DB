@@ -1,33 +1,46 @@
-﻿# কপালকুণ্ডলা AI
+﻿# Assignment — Knowledge Base Chatbot with Vector DB
 
-### A Bengali Literature Question Answering System using Hybrid RAG
+# কপালকুণ্ডলা AI (Kapalkundala AI)
 
-কপালকুণ্ডলা AI is a Bengali literature assistant built around Bankim Chandra Chattopadhyay's novel **কপালকুণ্ডলা**. It uses Retrieval-Augmented Generation (RAG) to retrieve relevant passages and generate context-grounded answers in Bengali.
+### A Bengali Literature Question Answering System Using Hybrid RAG
 
-## Book Information
+**Project:** Kapalkundala AI  
+**Book:** কপালকুণ্ডলা  
+**Author:** বঙ্কিমচন্দ্র চট্টোপাধ্যায়
 
-- **Book:** কপালকুণ্ডলা
-- **Author:** বঙ্কিমচন্দ্র চট্টোপাধ্যায়
-- **Publication:** 1870
-- **Source:** https://bn.wikisource.org/
-- **Language:** Bengali
+Kapalkundala AI is a Bengali literature question-answering assistant built using Retrieval-Augmented Generation (RAG). It retrieves relevant passages from the novel *কপালকুণ্ডলা* and generates context-grounded answers in Bengali with chapter references.
 
-## Key Features
+The system is designed to answer questions using the book's content and to decline questions when sufficient supporting evidence cannot be found.
+
+## 1. Book Information
+
+| Item | Details |
+|---|---|
+| Book Title | কপালকুণ্ডলা |
+| Author | বঙ্কিমচন্দ্র চট্টোপাধ্যায় |
+| Publication Year | 1870 |
+| Source | [Bengali Wikisource — কপালকুণ্ডলা](https://bn.wikisource.org/wiki/কপালকুণ্ডলা_(বঙ্কিমচন্দ্র_চট্টোপাধ্যায়,_১৮৭০)) |
+| Language | Bengali |
+| Book Type | Novel |
+
+The project collects the book's chapter subpages rather than relying only on its main page.
+
+## 2. Key Features
 
 - Full-book ingestion and text preprocessing.
 - Overlapping text chunking.
-- Multilingual sentence embeddings.
-- FAISS semantic search.
+- Multilingual sentence embeddings for Bengali text.
+- FAISS-based semantic search.
 - BM25 keyword retrieval.
-- Reciprocal Rank Fusion (RRF).
+- Reciprocal Rank Fusion (RRF) for hybrid ranking.
 - LangChain-compatible custom retriever.
 - LLM-based evidence verification.
-- Chapter and chunk references.
-- Streamlit chat interface.
-- No-answer response when evidence is insufficient.
+- Chapter and chunk references in answers.
+- No-answer handling when supporting evidence is insufficient.
+- Streamlit-based chat interface.
+- Ten evaluation questions with expected answers.
 
-
-## Technology Stack
+## 3. Technology Stack
 
 | Component | Technology |
 |---|---|
@@ -38,22 +51,26 @@
 | Keyword Retrieval | BM25 |
 | Hybrid Ranking | Reciprocal Rank Fusion |
 | Retrieval Framework | LangChain Core |
-| LLM | Groq - openai/gpt-oss-120b |
+| LLM | Groq — openai/gpt-oss-120b |
 | Text Processing | BeautifulSoup, LangChain Text Splitters |
-| Environment | python-dotenv |
+| Environment Management | python-dotenv |
 
-## Embedding Model
+## 4. Embedding Model
 
 **Model:** `intfloat/multilingual-e5-small`
 
-This multilingual embedding model was selected because it supports semantic representation of Bengali text and produces 384-dimensional vectors.
+This model was selected because it supports multilingual semantic representations, including Bengali text.
 
-The model uses the following prefixes:
+It produces 384-dimensional embeddings, making it suitable for this lightweight vector-search project.
+
+The model uses these prefixes:
 
 - `query:` for user questions.
 - `passage:` for document passages.
 
-## Chunking Strategy
+Using a multilingual embedding model helps the system retrieve Bengali passages based on semantic similarity rather than relying only on exact keyword matches.
+
+## 5. Chunking Strategy
 
 The project uses LangChain's `RecursiveCharacterTextSplitter`.
 
@@ -65,9 +82,11 @@ The project uses LangChain's `RecursiveCharacterTextSplitter`.
 | Secondary Separator | Space |
 | Final Separator | Empty string |
 
-Overlap helps preserve context across neighboring chunks.
+The overlap preserves some contextual information between neighboring chunks and helps reduce information loss at chunk boundaries.
 
-## Dataset Statistics
+## 6. Dataset Statistics
+
+The current processed dataset contains:
 
 | Item | Value |
 |---|---:|
@@ -77,127 +96,181 @@ Overlap helps preserve context across neighboring chunks.
 | Embedding Dimensions | 384 |
 | FAISS Vectors | 242 |
 
-These values describe the current local processed dataset.
+These statistics describe the processed local dataset used by the current project.
 
-
-## Hybrid Retrieval Architecture
+## 7. Hybrid Retrieval Architecture
 
 The chatbot combines semantic and keyword-based retrieval.
 
-### 1. Semantic Search
+### 7.1 Semantic Search
 
-FAISS searches for passages based on the similarity between question and document embeddings.
+FAISS searches for passages based on the similarity between question embeddings and document embeddings.
 
-### 2. Keyword Search
+### 7.2 Keyword Search
 
 BM25 ranks passages using lexical term matching.
 
-### 3. Reciprocal Rank Fusion (RRF)
+### 7.3 Reciprocal Rank Fusion (RRF)
 
 RRF combines the rankings from semantic and keyword retrieval to produce a hybrid ranking.
 
-### 4. Multi-Query Retrieval
+### 7.4 Multi-Query Retrieval
 
 The system uses deterministic alternative phrasings for predefined evaluation questions to improve retrieval coverage.
 
 **Limitation:** Predefined query expansions do not cover every possible user question.
 
-## LangChain Integration
+## 8. LangChain Integration
 
 A custom `HybridRAGRetriever` implements LangChain's `BaseRetriever` interface.
 
-It connects the hybrid retrieval pipeline with LangChain's document retrieval workflow. Retrieved documents are then supplied to the LLM as supporting context.
+It connects the hybrid retrieval pipeline with LangChain's document retrieval workflow. Retrieved documents are supplied to the LLM as supporting context.
 
-## Evidence Verification and Answer Generation
+## 9. Evidence Verification and Answer Generation
 
-The chatbot follows a two-stage LLM workflow:
+The chatbot follows a two-stage LLM workflow.
 
-1. **Evidence Verification:** The LLM checks whether the retrieved passages contain sufficient evidence to answer the question.
-2. **Answer Generation:** If the evidence is accepted, the LLM generates an answer based on the retrieved context.
+### Stage 1: Evidence Verification
 
-If evidence is rejected, the chatbot returns:
+The LLM checks whether the retrieved passages contain sufficient evidence to answer the user's question.
+
+### Stage 2: Answer Generation
+
+If the evidence is accepted, the LLM generates an answer based on the retrieved context.
+
+If the evidence is rejected, the chatbot returns:
 
 > দুঃখিত, প্রদত্ত উপন্যাসের অংশে এই প্রশ্নের নির্ভরযোগ্য উত্তর পাওয়া যায়নি।
 
 Answers are instructed to reference chapter and chunk information.
 
-**Important:** LLM-based verification is not a guaranteed fact-checking mechanism. The model may misunderstand evidence or produce incomplete answers.
+**Important:** LLM-based evidence verification is not a guaranteed fact-checking mechanism. The model may misunderstand evidence or generate incomplete answers. Generated answers should be checked against the original novel.
 
+## 10. Installation and Setup
 
-## Installation and Setup
+### Prerequisites
 
-### Create virtual environment
+- Python 3.12 (tested development environment)
+- Git
+- Groq API key
+- Internet connection for initial dependency and embedding-model setup
+
+### Step 1: Clone the Repository
+
+```bash
+git clone https://github.com/mahabub1993-prog/Knowledge-Base-Chatbot-with-Vector-DB.git
+cd Knowledge-Base-Chatbot-with-Vector-DB
+```
+
+### Step 2: Create a Virtual Environment
+
+**Windows PowerShell:**
+
+```powershell
 python -m venv .venv
+.venv\Scripts\Activate.ps1
+```
 
-### Install dependencies
+**Linux / macOS:**
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+```
+
+### Step 3: Install Dependencies
+
+```bash
 python -m pip install -r requirements.txt
+```
 
-### Configure Groq API Key
-Create a .env file in the project root and add:
+### Step 4: Configure the Groq API Key
 
+Create a `.env` file in the project root directory and add:
+
+```env
 GROQ_API_KEY=your_groq_api_key_here
+```
 
 Never upload your actual API key to GitHub.
 
-### Run the application
+### Step 5: Run the Application
+
+```bash
 python -m streamlit run app.py
+```
 
-Open the local URL displayed by Streamlit.
+Open the local URL displayed in the terminal by Streamlit.
 
-## Evaluation
-The project includes 10 evaluation questions in evaluation/test_questions.json.
+## 11. Evaluation
+
+The project includes ten evaluation questions and their expected answers.
+
+Files:
+
+- `evaluation/test_questions.json`
+- `evaluation/expected_answers.json`
 
 Run the evaluation script:
+
+```bash
 python -m src.evaluate_answers
+```
 
-Retrieval scores do not guarantee answer accuracy. Answers require manual verification against the original novel.
+**Evaluation note:** The evaluation script uses the LLM API. Results may be affected by API rate limits, retrieval quality, and model-generated answer variations. Evaluation outputs should be manually checked against the original novel. A successful API response does not automatically mean that an answer is correct.
 
-## Limitations
+## 12. Project Tests
+
+The `tests` directory contains the following test modules:
+
+- `test_chatbot.py`
+- `test_embedding.py`
+- `test_rag_llm.py`
+- `test_rag_pipeline.py`
+- `test_vector_search.py`
+
+These modules cover different components of the chatbot, embedding workflow, retrieval pipeline, LLM integration, and vector search.
+
+## 13. Limitations
+
 - Bengali spelling variations may affect retrieval.
-- Retrieval quality depends on chunking and embeddings.
+- Retrieval quality depends on chunking and embedding choices.
 - LLM-generated answers may contain errors.
 - Evidence verification is not guaranteed to be correct.
 - Query expansion currently covers predefined evaluation questions.
-- API rate limits and network connectivity may affect responses.
+- Groq API rate limits and network connectivity may affect responses.
 
-## Future Improvements
+## 14. Future Improvements
+
 - Improve Bengali query rewriting.
 - Normalize character names and spelling variations.
 - Compare different chunking strategies and embedding models.
 - Improve citation and answerability validation.
+- Expand evaluation with additional Bengali questions.
 
-## Author
-Mahabub
+## 15. Project Structure
 
-Educational project - Applied AI / Retrieval-Augmented Generation (RAG).
-
-## Project Tests
-The tests directory contains the following test modules:
-- test_chatbot.py
-- test_embedding.py
-- test_rag_llm.py
-- test_rag_pipeline.py
-- test_vector_search.py
-
-These modules cover different components of the chatbot, embedding workflow, retrieval pipeline, and vector search.
-
-## Project Structure
 ```text
-Kapalkundala_AI/
+Knowledge-Base-Chatbot-with-Vector-DB/
+|
 |-- app.py
 |-- README.md
 |-- requirements.txt
 |-- .env.example
 |-- .gitignore
+|
 |-- data/
 |   |-- raw/
 |   |-- processed/
+|
 |-- evaluation/
 |   |-- test_questions.json
+|   |-- expected_answers.json
 |   |-- results.json
-|   |-- test_retrieval.py
 |   |-- inspect_retrieval.py
+|   |-- test_retrieval.py
 |   |-- update_prompt.py
+|
 |-- src/
 |   |-- chatbot.py
 |   |-- langchain_retriever.py
@@ -206,15 +279,30 @@ Kapalkundala_AI/
 |   |-- create_embeddings.py
 |   |-- build_vector_store.py
 |   |-- download_kapalkundala_full.py
+|   |-- prepare_dataset.py
+|   |-- validate_kapalkundala.py
 |   |-- evaluate_answers.py
+|   |-- inspect_retrieval.py
+|   |-- archive/
+|
 |-- tests/
 |   |-- test_chatbot.py
 |   |-- test_embedding.py
 |   |-- test_rag_llm.py
 |   |-- test_rag_pipeline.py
 |   |-- test_vector_search.py
+|
 |-- vector_store/
     |-- faiss.index
     |-- embeddings.npy
     |-- chunk_metadata.json
 ```
+
+## Author
+
+**Mahabub**
+
+Educational project — Applied AI / Retrieval-Augmented Generation (RAG).
+
+**Assignment:** Knowledge Base Chatbot with Vector DB  
+**Project:** Kapalkundala AI
