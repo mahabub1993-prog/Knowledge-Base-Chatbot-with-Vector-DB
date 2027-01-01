@@ -1,4 +1,4 @@
-﻿"""Kapalkundala Bengali RAG Chatbot with Evidence Verification."""
+﻿"""Kapalkundala Bengali RAG Chatbot with Evidence Verification and Citations."""
 
 import os
 from pathlib import Path
@@ -24,7 +24,6 @@ class KapalkundalaChatbot:
     def __init__(self):
 
         base_dir = Path(__file__).resolve().parent.parent
-
         load_dotenv(base_dir / ".env")
 
         api_key = os.getenv("GROQ_API_KEY")
@@ -90,16 +89,14 @@ class KapalkundalaChatbot:
 7. নিজের সাহিত্যজ্ঞান থেকে নতুন তথ্য যোগ করবে না।
 8. প্রথমে সরাসরি উত্তর দেবে।
 9. উত্তর সহজ, স্বাভাবিক ও প্রাঞ্জল বাংলায় দেবে।
-10. উত্তর শেষে প্রাসঙ্গিক খণ্ড ও পরিচ্ছেদের নাম উল্লেখ করবে।
-11. Context-এ নির্ভরযোগ্য প্রমাণ না থাকলে
-    বলবে:
-    "দুঃখিত, প্রদত্ত উপন্যাসের অংশে এই প্রশ্নের
-    নির্ভরযোগ্য উত্তর পাওয়া যায়নি।"
+10. Context-এর বাইরে কোনো অধ্যায় বা তথ্যের citation তৈরি করবে না।
+11. Context-এ নির্ভরযোগ্য প্রমাণ না থাকলে উত্তর দেবে না।
 """
 
         print("Chatbot initialized successfully!")
         print("LangChain Hybrid Retriever: Ready")
         print("Evidence Verification: Ready")
+        print("Chapter Citation: Ready")
 
     @retry(
         retry=retry_if_exception_type(RateLimitError),
@@ -116,6 +113,42 @@ class KapalkundalaChatbot:
         except RateLimitError:
             print("Groq rate limit exceeded after retries.")
             return None
+
+    def _build_citations(self, documents):
+        """Build source citations directly from retrieved document metadata."""
+
+        citations = []
+        seen = set()
+
+        for document in documents:
+            chapter = document.metadata.get(
+                "chapter",
+                "অজানা অধ্যায়"
+            )
+
+            chunk_id = document.metadata.get(
+                "chunk_id",
+                "Unknown"
+            )
+
+            citation_key = (chapter, chunk_id)
+
+            if citation_key in seen:
+                continue
+
+            seen.add(citation_key)
+
+            citations.append(
+                f"- {chapter} (Chunk ID: {chunk_id})"
+            )
+
+        if not citations:
+            return ""
+
+        return (
+            "\n\n**উৎস (Retrieved Sources):**\n"
+            + "\n".join(citations)
+        )
 
     def ask(self, question):
 
@@ -164,7 +197,10 @@ class KapalkundalaChatbot:
         ])
 
         if verification_response is None:
-            return "দুঃখিত, সার্ভারে অতিরিক্ত অনুরোধের চাপ রয়েছে। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন।"
+            return (
+                "দুঃখিত, সার্ভারে অতিরিক্ত অনুরোধের চাপ রয়েছে। "
+                "অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন।"
+            )
 
         verdict = verification_response.content.strip().upper()
 
@@ -185,8 +221,7 @@ class KapalkundalaChatbot:
 প্রশ্নের উত্তর শুধুমাত্র উপরের তথ্য থেকে দাও।
 প্রথমে সরাসরি উত্তর দাও।
 প্রয়োজন হলে সংক্ষিপ্ত ব্যাখ্যা দাও।
-প্রাসঙ্গিক খণ্ড ও পরিচ্ছেদের নাম উল্লেখ করো।
-Context-এর বাইরে কোনো তথ্য যোগ করবে না।
+কোনো বাইরের তথ্য বা অনুমান যোগ করবে না।
 """
 
         response = self._safe_invoke_llm([
@@ -195,6 +230,16 @@ Context-এর বাইরে কোনো তথ্য যোগ করবে 
         ])
 
         if response is None:
-            return "দুঃখিত, সার্ভারে অতিরিক্ত অনুরোধের চাপ রয়েছে। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন।"
+            return (
+                "দুঃখিত, সার্ভারে অতিরিক্ত অনুরোধের চাপ রয়েছে। "
+                "অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন।"
+            )
 
-        return response.content
+        answer = response.content.strip()
+
+        if not answer:
+            return self.NO_ANSWER
+
+        citations = self._build_citations(documents)
+
+        return answer + citations
