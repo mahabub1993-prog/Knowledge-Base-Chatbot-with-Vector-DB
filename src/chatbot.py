@@ -3,6 +3,9 @@
 import os
 from pathlib import Path
 
+from groq import RateLimitError
+from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
+
 from dotenv import load_dotenv
 from langchain_groq import ChatGroq
 from langchain_core.messages import SystemMessage, HumanMessage
@@ -35,14 +38,16 @@ class KapalkundalaChatbot:
 
         self.retriever = HybridRAGRetriever(
             rag_pipeline=self.rag,
-            top_k=10,
+            top_k=5,
             candidate_k=20
         )
 
         self.llm = ChatGroq(
             model="openai/gpt-oss-120b",
             temperature=0.2,
-            api_key=api_key
+            api_key=api_key,
+            max_tokens=512,
+            max_retries=0
         )
 
         self.verification_prompt = """
@@ -96,6 +101,22 @@ class KapalkundalaChatbot:
         print("LangChain Hybrid Retriever: Ready")
         print("Evidence Verification: Ready")
 
+    @retry(
+        retry=retry_if_exception_type(RateLimitError),
+        wait=wait_exponential(multiplier=1, min=2, max=8),
+        stop=stop_after_attempt(3),
+        reraise=True
+    )
+    def _invoke_llm(self, messages):
+        return self.llm.invoke(messages)
+
+    def _safe_invoke_llm(self, messages):
+        try:
+            return self._invoke_llm(messages)
+        except RateLimitError:
+            print("Groq rate limit exceeded after retries.")
+            return None
+
     def ask(self, question):
 
         if not question or not question.strip():
@@ -127,20 +148,23 @@ class KapalkundalaChatbot:
             context_parts.append(
                 f"\nঅধ্যায়: {chapter}\n"
                 f"Chunk ID: {chunk_id}\n"
-                f"তথ্য: {document.page_content}\n"
+                f"তথ্য: {document.page_content[:600]}\n"
             )
 
         context = "\n".join(context_parts)
 
         print("Verifying retrieved evidence...")
 
-        verification_response = self.llm.invoke([
+        verification_response = self._safe_invoke_llm([
             SystemMessage(content=self.verification_prompt),
             HumanMessage(content=(
                 f"প্রশ্ন:\n{question}\n\n"
                 f"Context:\n{context}"
             ))
         ])
+
+        if verification_response is None:
+            return "দুঃখিত, সার্ভারে অতিরিক্ত অনুরোধের চাপ রয়েছে। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন।"
 
         verdict = verification_response.content.strip().upper()
 
@@ -165,9 +189,12 @@ class KapalkundalaChatbot:
 Context-এর বাইরে কোনো তথ্য যোগ করবে না।
 """
 
-        response = self.llm.invoke([
+        response = self._safe_invoke_llm([
             SystemMessage(content=self.system_prompt),
             HumanMessage(content=human_prompt)
         ])
+
+        if response is None:
+            return "দুঃখিত, সার্ভারে অতিরিক্ত অনুরোধের চাপ রয়েছে। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন।"
 
         return response.content
