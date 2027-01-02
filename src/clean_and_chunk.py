@@ -1,19 +1,22 @@
-import json
+﻿import json
 import re
+import unicodedata
 from pathlib import Path
+
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
-INPUT_FILE = Path("data/processed/kapalkundala_processed.json")
-OUTPUT_FILE = Path("data/processed/kapalkundala_chunks.json")
+BASE_DIR = Path(__file__).resolve().parent.parent
 
-BOOK_TITLE = "কপালকুণ্ডলা"
-AUTHOR = "বঙ্কিমচন্দ্র চট্টোপাধ্যায়"
+INPUT_FILE = BASE_DIR / "data/processed/kapalkundala_processed.json"
+OUTPUT_FILE = BASE_DIR / "data/processed/kapalkundala_chunks.json"
 
-with open(INPUT_FILE, "r", encoding="utf-8") as file:
-    documents = json.load(file)
+CHUNK_SIZE = 1200
+CHUNK_OVERLAP = 200
 
 
 def clean_text(text):
+    text = unicodedata.normalize("NFC", str(text))
+
     cleaned_lines = []
 
     for line in text.splitlines():
@@ -22,82 +25,119 @@ def clean_text(text):
         if not line:
             continue
 
-        # Remove book and author metadata
-        if line in [BOOK_TITLE, AUTHOR, "১৮৭০"]:
-            continue
-
-        # Remove page navigation symbols
-        if line in ["◄", "►", "(", ")", "পৃ.", "-", "—"]:
-            continue
-
-        # Remove page numbers and page ranges
-        if re.fullmatch(r"[০-৯0-9]+(?:\s*[-–]\s*[০-৯0-9]+)?", line):
-            continue
-
-        # Remove chapter navigation headings
-        if re.match(
-            r"^(প্রথম|দ্বিতীয়|তৃতীয়|চতুর্থ) খণ্ড\s*[—-]",
+        # Remove standalone page numbers
+        if re.fullmatch(
+            r"[০-৯0-9]+(?:\s*[-–—]\s*[০-৯0-9]+)?",
             line
         ):
             continue
 
-        # Remove standalone chapter headings
-        if line in [
-            "কপালকুণ্ডলা।",
-            "প্রথম খণ্ড।",
-            "দ্বিতীয় খণ্ড।",
-            "তৃতীয় খণ্ড।",
-            "চতুর্থ খণ্ড।"
-        ]:
+        # Remove navigation symbols only
+        if line in ["◄", "►", "◀", "▶", "←", "→"]:
             continue
 
-        if re.match(
-            r"^(প্রথম|দ্বিতীয়|তৃতীয়|চতুর্থ|পঞ্চম|ষষ্ঠ|সপ্তম|অষ্টম|নবম|দশম) পরিচ্ছেদ।?$",
-            line
-        ):
+        # Remove standalone page labels
+        if re.fullmatch(r"পৃষ্ঠা\s*[০-৯0-9]+", line):
             continue
 
         cleaned_lines.append(line)
 
-    return " ".join(cleaned_lines)
+    # Preserve paragraph boundaries
+    text = "\n".join(cleaned_lines)
+
+    # Normalize excessive spaces without flattening paragraphs
+    text = re.sub(r"[ \t]+", " ", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+
+    return text.strip()
 
 
-text_splitter = RecursiveCharacterTextSplitter(
-    chunk_size=800,
-    chunk_overlap=150,
-    separators=["। ", " ", ""]
-)
+def main():
 
-chunks = []
+    print("Loading processed book...")
 
-for document in documents:
-    cleaned = clean_text(document["text"])
+    if not INPUT_FILE.exists():
+        raise FileNotFoundError(INPUT_FILE)
 
-    split_texts = text_splitter.split_text(cleaned)
+    with open(INPUT_FILE, "r", encoding="utf-8-sig") as file:
+        documents = json.load(file)
 
-    for index, chunk_text in enumerate(split_texts):
-        if len(chunk_text.strip()) == 0:
+    if not documents:
+        raise ValueError("No documents found.")
+
+    splitter = RecursiveCharacterTextSplitter(
+        chunk_size=CHUNK_SIZE,
+        chunk_overlap=CHUNK_OVERLAP,
+        separators=[
+            "\n\n",
+            "\n",
+            "। ",
+            "।",
+            "? ",
+            "! ",
+            " ",
+            ""
+        ],
+        length_function=len,
+        keep_separator=True
+    )
+
+    chunks = []
+
+    for document in documents:
+
+        cleaned = clean_text(document["text"])
+
+        if not cleaned:
             continue
 
-        chunks.append({
-            "chunk_id": f'{document["id"]}_{index}',
-            "document_id": document["id"],
-            "title": document["title"],
-            "text": chunk_text.strip(),
-            "source": document["source"]
-        })
+        split_texts = splitter.split_text(cleaned)
 
-with open(OUTPUT_FILE, "w", encoding="utf-8") as file:
-    json.dump(chunks, file, ensure_ascii=False, indent=2)
+        for index, chunk_text in enumerate(split_texts):
 
-sizes = [len(chunk["text"]) for chunk in chunks]
+            chunk_text = chunk_text.strip()
 
-print("Cleaning and re-chunking completed!")
-print("Total documents:", len(documents))
-print("Total chunks:", len(chunks))
-print("Minimum chunk size:", min(sizes))
-print("Maximum chunk size:", max(sizes))
-print("Average chunk size:", round(sum(sizes) / len(sizes)))
+            if not chunk_text:
+                continue
 
-print("\nFirst cleaned chunk preview:")
-print(chunks[0]["text"][:500])
+            chunks.append({
+                "chunk_id": f'{document["id"]}_{index}',
+                "document_id": document["id"],
+                "title": document["title"],
+                "text": chunk_text,
+                "source": document["source"]
+            })
+
+    if not chunks:
+        raise ValueError("No chunks generated.")
+
+    OUTPUT_FILE.parent.mkdir(parents=True, exist_ok=True)
+
+    with open(OUTPUT_FILE, "w", encoding="utf-8") as file:
+        json.dump(
+            chunks,
+            file,
+            ensure_ascii=False,
+            indent=2
+        )
+
+    sizes = [len(chunk["text"]) for chunk in chunks]
+
+    print("\n========== CHUNKING REPORT ==========")
+    print("Total documents:", len(documents))
+    print("Total chunks:", len(chunks))
+    print("Chunk size:", CHUNK_SIZE)
+    print("Chunk overlap:", CHUNK_OVERLAP)
+    print("Minimum chunk size:", min(sizes))
+    print("Maximum chunk size:", max(sizes))
+    print("Average chunk size:", round(sum(sizes) / len(sizes)))
+
+    print("\nFirst chunk preview:")
+    print(chunks[0]["text"][:500])
+
+    print("\nSaved:", OUTPUT_FILE)
+    print("SUCCESS: Chunking completed!")
+
+
+if __name__ == "__main__":
+    main()

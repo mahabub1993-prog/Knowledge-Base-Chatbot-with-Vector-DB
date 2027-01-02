@@ -5,7 +5,7 @@ import sys
 import time
 from pathlib import Path
 
-from src.chatbot import KapalkundalaChatbot
+from src.chatbot import KapalkundulaChatbot
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -36,7 +36,7 @@ def main():
 
     print("Total questions:", len(questions))
 
-    chatbot = KapalkundalaChatbot()
+    chatbot = KapalkundulaChatbot()
 
     results = []
 
@@ -147,3 +147,7 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+
+

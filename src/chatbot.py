@@ -1,12 +1,16 @@
-﻿"""Kapalkundala Bengali RAG Chatbot with Evidence Verification and Citations."""
+﻿"""Kapalkundula Bengali RAG Chatbot with evidence verification and citations."""
 
 import os
 from pathlib import Path
 
-from groq import RateLimitError
-from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
-
 from dotenv import load_dotenv
+from groq import RateLimitError
+from tenacity import (
+    retry,
+    stop_after_attempt,
+    wait_exponential,
+    retry_if_exception_type,
+)
 from langchain_groq import ChatGroq
 from langchain_core.messages import SystemMessage, HumanMessage
 
@@ -14,7 +18,7 @@ from .rag_pipeline import RAGPipeline
 from .langchain_retriever import HybridRAGRetriever
 
 
-class KapalkundalaChatbot:
+class KapalkundulaChatbot:
 
     NO_ANSWER = (
         "দুঃখিত, প্রদত্ত উপন্যাসের অংশে এই প্রশ্নের "
@@ -31,7 +35,7 @@ class KapalkundalaChatbot:
         if not api_key:
             raise ValueError("GROQ_API_KEY not found in .env!")
 
-        print("Initializing Kapalkundala Chatbot...")
+        print("Initializing Kapalkundula Chatbot...")
 
         self.rag = RAGPipeline()
 
@@ -43,54 +47,53 @@ class KapalkundalaChatbot:
 
         self.llm = ChatGroq(
             model="openai/gpt-oss-120b",
-            temperature=0.2,
+            temperature=0.1,
             api_key=api_key,
-            max_tokens=512,
+            max_tokens=700,
             max_retries=0
         )
 
         self.verification_prompt = """
-তুমি একটি RAG Evidence Verification System।
+তুমি একটি কঠোর কিন্তু যুক্তিসংগত Bengali RAG Evidence Verifier।
 
-তোমার কাজ হলো প্রশ্নের উত্তর দেওয়ার মতো
-সরাসরি প্রমাণ Context-এ আছে কি না যাচাই করা।
+তোমাকে একটি প্রশ্ন এবং উপন্যাস থেকে উদ্ধার করা কয়েকটি
+প্রাসঙ্গিক অংশ দেওয়া হবে।
+
+তোমার কাজ:
+প্রদত্ত অংশগুলো একসঙ্গে বিবেচনা করে প্রশ্নের উত্তর
+দেওয়ার মতো যথেষ্ট তথ্য আছে কি না নির্ধারণ করা।
 
 নিয়ম:
-
-1. শুধুমাত্র প্রদত্ত Context বিবেচনা করবে।
-2. প্রশ্নের বিষয় ও Context-এর তথ্যের মধ্যে
-   সরাসরি সম্পর্ক থাকতে হবে।
-3. শুধু একই চরিত্রের নাম থাকলেই প্রমাণ হিসেবে
-   গ্রহণ করবে না।
-4. প্রশ্নে যে ঘটনা, পরিচয়, সময়, স্থান বা সম্পর্ক
-   জানতে চাওয়া হয়েছে, তার প্রমাণ থাকতে হবে।
-5. অনুমান, বাইরের জ্ঞান বা সাধারণ সাহিত্যজ্ঞান
-   ব্যবহার করবে না।
-6. উত্তর দেওয়ার মতো পর্যাপ্ত প্রমাণ থাকলে
-   শুধু YES লিখবে।
-7. পর্যাপ্ত প্রমাণ না থাকলে শুধু NO লিখবে।
-8. Context পরস্পরবিরোধী বা অস্পষ্ট হলে NO লিখবে।
+1. শুধুমাত্র Context ব্যবহার করবে।
+2. প্রশ্নের প্রয়োজনীয় তথ্য Context-এ সরাসরি বা
+   একাধিক অংশ মিলিয়ে পাওয়া গেলে YES লিখবে।
+3. প্রশ্নের সব তথ্য এক জায়গায় না থাকলেও বিভিন্ন
+   retrieved অংশে থাকলে সেগুলো মিলিয়ে বিবেচনা করবে।
+4. চরিত্রের নামের মিলমাত্রকে প্রমাণ হিসেবে ধরবে না।
+5. Context-এ উত্তর না থাকলে, অস্পষ্ট হলে বা
+   অনুমানের প্রয়োজন হলে NO লিখবে।
+6. বাইরের সাহিত্যজ্ঞান ব্যবহার করবে না।
+7. কোনো ব্যাখ্যা লিখবে না।
 
 শুধু YES অথবা NO লিখবে।
 """
 
         self.system_prompt = """
 তুমি বঙ্কিমচন্দ্র চট্টোপাধ্যায়ের কপালকুণ্ডলা
-উপন্যাসভিত্তিক একজন বাংলা সাহিত্য সহকারী।
+উপন্যাসভিত্তিক একজন নির্ভুল বাংলা সাহিত্য সহকারী।
 
-কঠোর নিয়ম:
-
-1. শুধুমাত্র প্রদত্ত Context-এর প্রমাণ ব্যবহার করবে।
-2. প্রশ্নের সঙ্গে সরাসরি সম্পর্কিত তথ্য শনাক্ত করবে।
-3. চরিত্রের নাম, ধর্ম, সম্পর্ক বা পরিচয় পরিবর্তন করবে না।
-4. ঘটনাগুলোর সময়ক্রম বজায় রাখবে।
-5. প্রশ্নের সঙ্গে সম্পর্কহীন তথ্য ব্যবহার করবে না।
-6. Context-এর তথ্য অস্পষ্ট হলে অনুমান করবে না।
-7. নিজের সাহিত্যজ্ঞান থেকে নতুন তথ্য যোগ করবে না।
-8. প্রথমে সরাসরি উত্তর দেবে।
-9. উত্তর সহজ, স্বাভাবিক ও প্রাঞ্জল বাংলায় দেবে।
-10. Context-এর বাইরে কোনো অধ্যায় বা তথ্যের citation তৈরি করবে না।
-11. Context-এ নির্ভরযোগ্য প্রমাণ না থাকলে উত্তর দেবে না।
+নিয়ম:
+1. শুধুমাত্র প্রদত্ত Context থেকে উত্তর দেবে।
+2. প্রশ্নের সরাসরি উত্তর প্রথমে দেবে।
+3. Context-এর একাধিক অংশে প্রয়োজনীয় তথ্য থাকলে
+   সেগুলো একত্র করে উত্তর দেবে।
+4. চরিত্রের পরিচয়, সম্পর্ক, ধর্ম বা ঘটনা পরিবর্তন করবে না।
+5. ঘটনার সময়ক্রম বজায় রাখবে।
+6. Context-এর বাইরে কোনো তথ্য যোগ করবে না।
+7. কোনো তথ্য না থাকলে অনুমান করবে না।
+8. সহজ, স্বাভাবিক ও প্রাঞ্জল বাংলায় লিখবে।
+9. অপ্রয়োজনীয় ভূমিকা বা পুনরাবৃত্তি করবে না।
+10. কোনো কাল্পনিক citation তৈরি করবে না।
 """
 
         print("Chatbot initialized successfully!")
@@ -115,15 +118,15 @@ class KapalkundalaChatbot:
             return None
 
     def _build_citations(self, documents):
-        """Build source citations directly from retrieved document metadata."""
 
         citations = []
         seen = set()
 
         for document in documents:
+
             chapter = document.metadata.get(
                 "chapter",
-                "অজানা অধ্যায়"
+                document.metadata.get("title", "অজানা অধ্যায়")
             )
 
             chunk_id = document.metadata.get(
@@ -131,13 +134,12 @@ class KapalkundalaChatbot:
                 "Unknown"
             )
 
-            citation_key = (chapter, chunk_id)
+            key = (chapter, chunk_id)
 
-            if citation_key in seen:
+            if key in seen:
                 continue
 
-            seen.add(citation_key)
-
+            seen.add(key)
             citations.append(
                 f"- {chapter} (Chunk ID: {chunk_id})"
             )
@@ -178,10 +180,11 @@ class KapalkundalaChatbot:
                 "Unknown"
             )
 
+            # Keep the complete retrieved chunk as evidence.
             context_parts.append(
                 f"\nঅধ্যায়: {chapter}\n"
                 f"Chunk ID: {chunk_id}\n"
-                f"তথ্য: {document.page_content[:600]}\n"
+                f"তথ্য:\n{document.page_content}\n"
             )
 
         context = "\n".join(context_parts)
@@ -204,6 +207,7 @@ class KapalkundalaChatbot:
 
         verdict = verification_response.content.strip().upper()
 
+        # Accept only an explicit YES verdict.
         if verdict != "YES":
             print("Evidence verification: REJECTED")
             return self.NO_ANSWER
@@ -215,12 +219,13 @@ class KapalkundalaChatbot:
 ব্যবহারকারীর প্রশ্ন:
 {question}
 
-উপন্যাস থেকে উদ্ধার করা তথ্য:
+উপন্যাস থেকে উদ্ধার করা সম্পূর্ণ তথ্য:
 {context}
 
-প্রশ্নের উত্তর শুধুমাত্র উপরের তথ্য থেকে দাও।
+উপরের তথ্যের ভিত্তিতে প্রশ্নের উত্তর দাও।
 প্রথমে সরাসরি উত্তর দাও।
 প্রয়োজন হলে সংক্ষিপ্ত ব্যাখ্যা দাও।
+একাধিক Context অংশের তথ্য প্রয়োজন হলে একত্র করো।
 কোনো বাইরের তথ্য বা অনুমান যোগ করবে না।
 """
 
